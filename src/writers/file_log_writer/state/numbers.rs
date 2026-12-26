@@ -56,11 +56,39 @@ pub(super) fn get_highest_index(file_spec: &FileSpec) -> Option<u32> {
             &name[1..]
         };
 
-        let idx: u32 = infix.parse().unwrap_or(0);
+        // the stem of a compressed file still contains the original suffix
+        let digits = infix.split('.').next().unwrap_or(infix);
+        let Ok(idx) = digits.parse::<u32>() else {
+            continue; // ignore unexpected files
+        };
         o_highest_idx = match o_highest_idx {
             None => Some(idx),
             Some(prev) => Some(max(prev, idx)),
         };
     }
     o_highest_idx
+}
+
+#[cfg(test)]
+mod test {
+    use super::get_highest_index;
+    use crate::FileSpec;
+
+    #[test]
+    fn test_highest_index_of_compressed_files() {
+        let dir = temp_dir::TempDir::new().unwrap();
+        let file_spec = FileSpec::default()
+            .directory(dir.path())
+            .basename("app")
+            .suppress_timestamp();
+        assert_eq!(get_highest_index(&file_spec), None);
+
+        for name in ["app_r00003.log.gz", "app_r00012.log.gz"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        assert_eq!(get_highest_index(&file_spec), Some(12));
+
+        std::fs::write(dir.path().join("app_r00013.log"), "").unwrap();
+        assert_eq!(get_highest_index(&file_spec), Some(13));
+    }
 }
