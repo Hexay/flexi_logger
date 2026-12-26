@@ -23,15 +23,17 @@ pub(crate) fn filter_files(
         .filter(|path| {
             // infix filter must pass
             let stem = path.file_stem().unwrap(/* CANNOT FAIL*/).to_string_lossy();
-            let infix_start = if fixed_name_part.is_empty() {
-                0
+            let maybe_infix = if fixed_name_part.is_empty() {
+                &stem
             } else {
-                fixed_name_part.len() + 1 // underscore at the end
+                match stem
+                    .strip_prefix(fixed_name_part)
+                    .and_then(|rest| rest.strip_prefix('_'))
+                {
+                    Some(rest) => rest,
+                    None => return false,
+                }
             };
-            if stem.len() <= infix_start {
-                return false;
-            }
-            let maybe_infix = &stem[infix_start..];
             let end = maybe_infix.find('.').unwrap_or(maybe_infix.len());
             infix_filter.accepts(&maybe_infix[..end])
         })
@@ -109,6 +111,20 @@ mod test {
         assert_eq!(
             filter_files(&files, "hallo", &InfixFilter::None, Some("suff")).len(),
             0
+        );
+    }
+
+    #[test]
+    fn test_filter_files_ignores_other_names() {
+        let files = [
+            "app_r00001.log".into(),
+            "app\u{5907}\u{4efd}.log".into(),
+            "app.log".into(),
+            "app2r00001.log".into(),
+        ];
+        assert_eq!(
+            filter_files(&files, "app", &InfixFilter::Numbers, Some("log")),
+            files[..1]
         );
     }
 }
